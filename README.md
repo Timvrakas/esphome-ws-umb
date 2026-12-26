@@ -102,6 +102,8 @@ sensor:
       name: Precipitation Intensity
     heater_temperature:
       name: Precipitation Heater Temperature
+    supply_voltage:
+      name: Supply Voltage
     station_altitude:
       name: Station Altitude
 ```
@@ -122,9 +124,10 @@ sensor:
 | `precipitation` | 620 | mm |
 | `precipitation_type` | 700 | WMO code |
 | `precipitation_intensity` | 820 | mm/h |
+| `supply_voltage` | 10000 | V |
 | `station_altitude` | — | m |
 
-Absolute precipitation is the station counter since reboot. Relative pressure uses the hub `altitude` setting.
+`precipitation` is a running total kept on the ESP. The station counter on channel 620 starts over after a station reboot; the ESP adds each increase and, after a drop, continues from the saved total. The total is stored in flash so an ESP reboot keeps it. Relative pressure uses the hub `altitude` setting.
 
 ## Text sensor
 

@@ -8,6 +8,7 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
+#include "esphome/core/preferences.h"
 
 namespace esphome::lufft_umb {
 
@@ -25,6 +26,8 @@ static constexpr uint8_t MAX_ATTEMPTS = 3;
 static constexpr uint32_t RESPONSE_TIMEOUT_MS = 800;
 static constexpr uint16_t CRC_INIT = 0xFFFF;
 static constexpr uint16_t CRC_POLY = 0x8408;
+static constexpr uint32_t PRECIPITATION_MAGIC = 0x4C554D42;
+static constexpr float PRECIPITATION_EPSILON_MM = 0.005f;
 
 void LufftUmbComponent::add_channel(uint16_t channel) {
   if (this->find_channel_(channel) != nullptr)
@@ -43,6 +46,7 @@ void LufftUmbComponent::add_sensor_channel(uint16_t channel, sensor::Sensor *sen
 }
 
 void LufftUmbComponent::setup() {
+  this->restore_precipitation_();
   this->disable_loop();
   if (this->state_ != State::STATE_IDLE)
     this->enable_loop();
@@ -342,6 +346,8 @@ void LufftUmbComponent::publish_channel_(uint16_t channel, float value) {
     this->last_pressure_ = value;
   if (channel == RELATIVE_PRESSURE_CHANNEL)
     this->last_relative_pressure_ = value;
+  if (channel == PRECIPITATION_CHANNEL && !std::isnan(value))
+    value = this->accumulate_precipitation_(value);
 
   if (channel == RELATIVE_PRESSURE_CHANNEL) {
     // Wait for absolute pressure when altitude correction may still be needed.
@@ -506,6 +512,53 @@ void LufftUmbComponent::publish_config_status_(const char *status) {
   ESP_LOGI(TAG, "%s", status);
   if (this->config_status_text_sensor_ != nullptr)
     this->config_status_text_sensor_->publish_state(status);
+}
+
+void LufftUmbComponent::restore_precipitation_() {
+  const uint32_t hash = fnv1a_hash_extend(fnv1a_hash("lufft_umb_precip"), this->device_address_);
+  this->precipitation_pref_ = global_preferences->make_preference<PrecipitationState>(hash, true);
+  PrecipitationState saved{};
+  if (!this->precipitation_pref_.load(&saved) || saved.magic != PRECIPITATION_MAGIC || !std::isfinite(saved.total_mm) ||
+      !std::isfinite(saved.last_station_mm) || saved.total_mm < 0.0f || saved.last_station_mm < 0.0f)
+    return;
+  this->precipitation_total_mm_ = saved.total_mm;
+  this->last_station_precipitation_mm_ = saved.last_station_mm;
+  ESP_LOGI(TAG, "Restored precipitation total %.2f mm", this->precipitation_total_mm_);
+}
+
+void LufftUmbComponent::save_precipitation_() {
+  PrecipitationState saved{};
+  saved.magic = PRECIPITATION_MAGIC;
+  saved.total_mm = this->precipitation_total_mm_;
+  saved.last_station_mm = this->last_station_precipitation_mm_;
+  this->precipitation_pref_.save(&saved);
+}
+
+float LufftUmbComponent::accumulate_precipitation_(float station_mm) {
+  if (station_mm < 0.0f)
+    return this->precipitation_total_mm_;
+
+  if (std::isnan(this->last_station_precipitation_mm_)) {
+    this->precipitation_total_mm_ = station_mm;
+    this->last_station_precipitation_mm_ = station_mm;
+    this->save_precipitation_();
+    return this->precipitation_total_mm_;
+  }
+
+  if (station_mm + PRECIPITATION_EPSILON_MM < this->last_station_precipitation_mm_) {
+    // The station counter starts over after a reboot. Keep the ESP total and add
+    // whatever the station has counted since that restart.
+    this->precipitation_total_mm_ += station_mm;
+    ESP_LOGI(TAG, "Station precipitation counter reset, total %.2f mm", this->precipitation_total_mm_);
+  } else if (station_mm > this->last_station_precipitation_mm_ + PRECIPITATION_EPSILON_MM) {
+    this->precipitation_total_mm_ += station_mm - this->last_station_precipitation_mm_;
+  } else {
+    return this->precipitation_total_mm_;
+  }
+
+  this->last_station_precipitation_mm_ = station_mm;
+  this->save_precipitation_();
+  return this->precipitation_total_mm_;
 }
 
 }  // namespace esphome::lufft_umb

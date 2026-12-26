@@ -10,6 +10,7 @@
 #include "esphome/components/uart/uart.h"
 #include "esphome/core/component.h"
 #include "esphome/core/frame_reader.h"
+#include "esphome/core/preferences.h"
 
 namespace esphome::lufft_umb {
 
@@ -19,6 +20,7 @@ static constexpr uint16_t MASTER_ADDRESS = 0xF001;
 static constexpr uint16_t PRECIPITATION_TYPE_CHANNEL = 700;
 static constexpr uint16_t ABSOLUTE_PRESSURE_CHANNEL = 300;
 static constexpr uint16_t RELATIVE_PRESSURE_CHANNEL = 305;
+static constexpr uint16_t PRECIPITATION_CHANNEL = 620;
 static constexpr uint8_t CMD_ONLINE = 0x23;
 static constexpr uint8_t STATUS_UNKNOWN_CMD = 0x10;
 
@@ -77,6 +79,15 @@ class LufftUmbComponent final : public PollingComponent, public uart::UARTDevice
 
   void publish_station_altitude_(int16_t altitude);
   void publish_config_status_(const char *status);
+  void restore_precipitation_();
+  void save_precipitation_();
+  float accumulate_precipitation_(float station_mm);
+
+  struct PrecipitationState {
+    uint32_t magic;
+    float total_mm;
+    float last_station_mm;
+  };
 
   uint16_t device_address_{0x7001};
   std::array<ChannelBinding, MAX_CHANNELS> channels_{};
@@ -100,6 +111,9 @@ class LufftUmbComponent final : public PollingComponent, public uart::UARTDevice
   float last_temperature_{NAN};
   float last_pressure_{NAN};
   float last_relative_pressure_{NAN};
+  float precipitation_total_mm_{NAN};
+  float last_station_precipitation_mm_{NAN};
+  ESPPreferenceObject precipitation_pref_;
 };
 
 }  // namespace esphome::lufft_umb

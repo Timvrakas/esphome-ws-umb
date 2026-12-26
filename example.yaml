@@ -74,6 +74,8 @@ sensor:
       name: Precipitation Intensity
     heater_temperature:
       name: Precipitation Heater Temperature
+    supply_voltage:
+      name: Supply Voltage
     station_altitude:
       name: Station Altitude
 

@@ -13,6 +13,7 @@ from esphome.const import (
     DEVICE_CLASS_PRECIPITATION,
     DEVICE_CLASS_PRECIPITATION_INTENSITY,
     DEVICE_CLASS_TEMPERATURE,
+    DEVICE_CLASS_VOLTAGE,
     DEVICE_CLASS_WIND_SPEED,
     ENTITY_CATEGORY_DIAGNOSTIC,
     ICON_WATER,
@@ -26,6 +27,7 @@ from esphome.const import (
     UNIT_METER_PER_SECOND,
     UNIT_MILLIMETER,
     UNIT_PERCENT,
+    UNIT_VOLT,
 )
 from esphome.types import ConfigType
 
@@ -42,6 +44,7 @@ CONF_PRECIPITATION_INTENSITY = "precipitation_intensity"
 CONF_PRECIPITATION_TYPE = "precipitation_type"
 CONF_RELATIVE_PRESSURE = "relative_pressure"
 CONF_STATION_ALTITUDE = "station_altitude"
+CONF_SUPPLY_VOLTAGE = "supply_voltage"
 CONF_WET_BULB_TEMPERATURE = "wet_bulb_temperature"
 
 UNIT_MILLIMETERS_PER_HOUR = "mm/h"
@@ -62,6 +65,7 @@ SENSOR_CHANNELS = {
     CONF_PRECIPITATION: 620,
     CONF_PRECIPITATION_TYPE: 700,
     CONF_PRECIPITATION_INTENSITY: 820,
+    CONF_SUPPLY_VOLTAGE: 10000,
 }
 
 CONFIG_SCHEMA = cv.Schema(
@@ -136,6 +140,13 @@ CONFIG_SCHEMA = cv.Schema(
             accuracy_decimals=0,
             state_class=STATE_CLASS_MEASUREMENT,
             icon="mdi:weather-pouring",
+        ),
+        cv.Optional(CONF_SUPPLY_VOLTAGE): sensor.sensor_schema(
+            unit_of_measurement=UNIT_VOLT,
+            accuracy_decimals=1,
+            device_class=DEVICE_CLASS_VOLTAGE,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            state_class=STATE_CLASS_MEASUREMENT,
         ),
         cv.Optional(CONF_STATION_ALTITUDE): sensor.sensor_schema(
             unit_of_measurement=UNIT_METER,
