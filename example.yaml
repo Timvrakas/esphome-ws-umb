@@ -1,0 +1,87 @@
+# Example ESPHome configuration for a Lufft WS400-UMB.
+# Replace the board, pins, and secrets for your hardware.
+
+substitutions:
+  name: ws400-umb
+  friendly_name: WS400-UMB
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: components
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+uart:
+  id: uart_rs485
+  tx_pin: GPIOXX
+  rx_pin: GPIOXX
+  baud_rate: 19200
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+
+lufft_umb:
+  id: weather
+  uart_id: uart_rs485
+  device_id: 1
+  class_id: 7
+  update_interval: 30s
+
+sensor:
+  - platform: lufft_umb
+    lufft_umb_id: weather
+    temperature:
+      name: Air Temperature
+    dew_point:
+      name: Dew Point
+    humidity:
+      name: Humidity
+    absolute_humidity:
+      name: Absolute Humidity
+    pressure:
+      name: Absolute Pressure
+    relative_pressure:
+      name: Relative Pressure
+    wet_bulb_temperature:
+      name: Wet Bulb Temperature
+    air_density:
+      name: Air Density
+    precipitation:
+      name: Precipitation
+    precipitation_intensity:
+      name: Precipitation Intensity
+    heater_temperature:
+      name: Precipitation Heater Temperature
+
+text_sensor:
+  - platform: lufft_umb
+    lufft_umb_id: weather
+    precipitation_type:
+      name: Precipitation Type
+
+binary_sensor:
+  - platform: lufft_umb
+    lufft_umb_id: weather
+    online:
+      name: Station Online
