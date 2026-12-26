@@ -1,9 +1,11 @@
 #include "lufft_umb.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 #include "esphome/core/application.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
@@ -51,6 +53,18 @@ void LufftUmbComponent::update() {
     ESP_LOGV(TAG, "Previous request not finished, skipping update");
     return;
   }
+  if (this->altitude_configured_ && !this->altitude_published_) {
+    this->publish_station_altitude_(this->altitude_);
+    char status[40];
+    snprintf(status, sizeof(status), "altitude %d m", this->altitude_);
+    this->publish_config_status_(status);
+    this->altitude_published_ = true;
+  }
+  if (this->altitude_configured_)
+    this->add_channel(ABSOLUTE_PRESSURE_CHANNEL);
+  this->last_temperature_ = NAN;
+  this->last_pressure_ = NAN;
+  this->last_relative_pressure_ = NAN;
   if (this->channel_count_ == 0) {
     ESP_LOGW(TAG, "No UMB channels configured");
     return;
@@ -296,9 +310,52 @@ void LufftUmbComponent::advance_channel_() {
   }
 }
 
+float LufftUmbComponent::sea_level_pressure_(float pressure_hpa, float temperature_c, int16_t altitude_m) {
+  const float temperature_k = (std::isnan(temperature_c) ? 15.0f : temperature_c) + 273.15f;
+  const float lapse = 0.0065f * static_cast<float>(altitude_m);
+  return pressure_hpa * powf(1.0f - lapse / (temperature_k + lapse), -5.257f);
+}
+
+float LufftUmbComponent::corrected_relative_pressure_() const {
+  if (!this->altitude_configured_ || std::isnan(this->last_pressure_))
+    return this->last_relative_pressure_;
+  // Factory altitude is 0 m, so relative pressure matches absolute pressure until
+  // the station itself has been given an altitude. Keep the station value when
+  // those two readings already differ.
+  if (!std::isnan(this->last_relative_pressure_) &&
+      fabsf(this->last_relative_pressure_ - this->last_pressure_) > 0.5f)
+    return this->last_relative_pressure_;
+  return this->sea_level_pressure_(this->last_pressure_, this->last_temperature_, this->altitude_);
+}
+
+void LufftUmbComponent::publish_relative_pressure_() {
+  ChannelBinding *binding = this->find_channel_(RELATIVE_PRESSURE_CHANNEL);
+  if (binding == nullptr || binding->sensor == nullptr)
+    return;
+  binding->sensor->publish_state(this->corrected_relative_pressure_());
+}
+
 void LufftUmbComponent::publish_channel_(uint16_t channel, float value) {
-  if (ChannelBinding *binding = this->find_channel_(channel); binding != nullptr && binding->sensor != nullptr)
+  if (channel == 100)
+    this->last_temperature_ = value;
+  if (channel == ABSOLUTE_PRESSURE_CHANNEL)
+    this->last_pressure_ = value;
+  if (channel == RELATIVE_PRESSURE_CHANNEL)
+    this->last_relative_pressure_ = value;
+
+  if (channel == RELATIVE_PRESSURE_CHANNEL) {
+    // Wait for absolute pressure when altitude correction may still be needed.
+    if (!this->altitude_configured_ || !std::isnan(this->last_pressure_) || std::isnan(value)) {
+      value = this->corrected_relative_pressure_();
+      if (ChannelBinding *binding = this->find_channel_(channel); binding != nullptr && binding->sensor != nullptr)
+        binding->sensor->publish_state(value);
+    }
+  } else if (ChannelBinding *binding = this->find_channel_(channel); binding != nullptr && binding->sensor != nullptr) {
     binding->sensor->publish_state(value);
+  }
+  if (channel == ABSOLUTE_PRESSURE_CHANNEL &&
+      (!std::isnan(this->last_relative_pressure_) || std::isnan(value)))
+    this->publish_relative_pressure_();
 
   if (channel == PRECIPITATION_TYPE_CHANNEL && this->precipitation_type_text_sensor_ != nullptr) {
     if (std::isnan(value)) {
@@ -426,13 +483,29 @@ void LufftUmbComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "Lufft UMB:");
   ESP_LOGCONFIG(TAG, "  Device address: 0x%04X", this->device_address_);
   ESP_LOGCONFIG(TAG, "  Channels: %u", this->channel_count_);
+  if (this->altitude_configured_) {
+    ESP_LOGCONFIG(TAG, "  Altitude: %d m", this->altitude_);
+  }
   LOG_UPDATE_INTERVAL(this);
+  LOG_SENSOR("  ", "Station altitude", this->station_altitude_sensor_);
+  LOG_TEXT_SENSOR("  ", "Config status", this->config_status_text_sensor_);
   for (uint8_t n = 0; n < this->channel_count_; n++) {
     if (this->channels_[n].sensor != nullptr)
       LOG_SENSOR("  ", "Channel", this->channels_[n].sensor);
   }
   LOG_TEXT_SENSOR("  ", "Precipitation type", this->precipitation_type_text_sensor_);
   LOG_BINARY_SENSOR("  ", "Online", this->online_binary_sensor_);
+}
+
+void LufftUmbComponent::publish_station_altitude_(int16_t altitude) {
+  if (this->station_altitude_sensor_ != nullptr)
+    this->station_altitude_sensor_->publish_state(altitude);
+}
+
+void LufftUmbComponent::publish_config_status_(const char *status) {
+  ESP_LOGI(TAG, "%s", status);
+  if (this->config_status_text_sensor_ != nullptr)
+    this->config_status_text_sensor_->publish_state(status);
 }
 
 }  // namespace esphome::lufft_umb

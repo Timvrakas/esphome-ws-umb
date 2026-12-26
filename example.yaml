@@ -46,6 +46,7 @@ lufft_umb:
   uart_id: uart_rs485
   device_id: 1
   class_id: 7
+  altitude: 1282
   update_interval: 30s
 
 sensor:
@@ -73,12 +74,16 @@ sensor:
       name: Precipitation Intensity
     heater_temperature:
       name: Precipitation Heater Temperature
+    station_altitude:
+      name: Station Altitude
 
 text_sensor:
   - platform: lufft_umb
     lufft_umb_id: weather
     precipitation_type:
       name: Precipitation Type
+    config_status:
+      name: Station Config
 
 binary_sensor:
   - platform: lufft_umb

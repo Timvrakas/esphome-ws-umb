@@ -9,6 +9,7 @@ from esphome.const import (
     CONF_WIND_SPEED,
     DEVICE_CLASS_ABSOLUTE_HUMIDITY,
     DEVICE_CLASS_ATMOSPHERIC_PRESSURE,
+    DEVICE_CLASS_DISTANCE,
     DEVICE_CLASS_PRECIPITATION,
     DEVICE_CLASS_PRECIPITATION_INTENSITY,
     DEVICE_CLASS_TEMPERATURE,
@@ -21,6 +22,7 @@ from esphome.const import (
     UNIT_DEGREES,
     UNIT_GRAMS_PER_CUBIC_METER,
     UNIT_HECTOPASCAL,
+    UNIT_METER,
     UNIT_METER_PER_SECOND,
     UNIT_MILLIMETER,
     UNIT_PERCENT,
@@ -39,6 +41,7 @@ CONF_PRECIPITATION = "precipitation"
 CONF_PRECIPITATION_INTENSITY = "precipitation_intensity"
 CONF_PRECIPITATION_TYPE = "precipitation_type"
 CONF_RELATIVE_PRESSURE = "relative_pressure"
+CONF_STATION_ALTITUDE = "station_altitude"
 CONF_WET_BULB_TEMPERATURE = "wet_bulb_temperature"
 
 UNIT_MILLIMETERS_PER_HOUR = "mm/h"
@@ -134,6 +137,14 @@ CONFIG_SCHEMA = cv.Schema(
             state_class=STATE_CLASS_MEASUREMENT,
             icon="mdi:weather-pouring",
         ),
+        cv.Optional(CONF_STATION_ALTITUDE): sensor.sensor_schema(
+            unit_of_measurement=UNIT_METER,
+            accuracy_decimals=0,
+            device_class=DEVICE_CLASS_DISTANCE,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon="mdi:image-filter-hdr",
+        ),
     }
 )
 
@@ -144,3 +155,5 @@ async def to_code(config: ConfigType) -> None:
     for key, channel in SENSOR_CHANNELS.items():
         if (var := await sensors(key, None)) is not None:
             cg.add(hub.add_sensor_channel(channel, var))
+    if (var := await sensors(CONF_STATION_ALTITUDE, None)) is not None:
+        cg.add(hub.set_station_altitude_sensor(var))

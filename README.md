@@ -37,6 +37,7 @@ lufft_umb:
   uart_id: uart_rs485
   device_id: 1
   class_id: 7
+  altitude: 1282
   update_interval: 30s
 ```
 
@@ -62,9 +63,12 @@ esphome run example.yaml
 - **uart_id** (*Optional*): UART bus ID.
 - **device_id** (*Optional*, int): UMB device ID. Defaults to `1`.
 - **class_id** (*Optional*, int): UMB device class. Defaults to `7`.
+- **altitude** (*Optional*, int): Station height above sea level, in meters. Range `-100` to `5000`. The factory altitude is `0`, so relative pressure matches absolute pressure until an altitude is set. This value is applied on the ESP: relative pressure is reduced to sea level from absolute pressure, air temperature, and this altitude. If the station itself already reports a different relative pressure, that station value is kept.
 - **update_interval** (*Optional*, Time): Poll interval. Defaults to `30s`.
 
 The UART bus must be 19200 8N1 with both TX and RX.
+
+Temperatures are published in °C. Home Assistant converts temperature entities to the unit selected in the user profile.
 
 ## Sensors
 
@@ -98,8 +102,8 @@ sensor:
       name: Precipitation Intensity
     heater_temperature:
       name: Precipitation Heater Temperature
-    precipitation_type:
-      name: Precipitation Type
+    station_altitude:
+      name: Station Altitude
 ```
 
 | Key | UMB channel | Unit |
@@ -118,8 +122,9 @@ sensor:
 | `precipitation` | 620 | mm |
 | `precipitation_type` | 700 | WMO code |
 | `precipitation_intensity` | 820 | mm/h |
+| `station_altitude` | — | m |
 
-Absolute precipitation is the station counter since reboot. Relative pressure is only meaningful after the station altitude is configured.
+Absolute precipitation is the station counter since reboot. Relative pressure uses the hub `altitude` setting.
 
 ## Text sensor
 
@@ -129,6 +134,8 @@ text_sensor:
     lufft_umb_id: weather
     precipitation_type:
       name: Precipitation Type
+    config_status:
+      name: Station Config
 ```
 
 ## Binary sensor
